@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ice assist explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical datasheet, a working tool first
+   IDEA: a chart table plot sheet: track lines, symbols, a replay strip
+   PICTURE: the map itself, full width, tap a symbol to open its sheet
+   COLOUR and TYPE: cobalt strip, white field, black ink; Space Grotesk + Inter
+   LAYOUT: strip, controls row, map, detail sheet below */
+:root{color-scheme:light dark;--land:light-dark(#efe9d8,#2a2a22);--d0:light-dark(#dcecf8,#13263d);--d1:light-dark(#c8e0f4,#16304d);--d2:light-dark(#b3d3ef,#1a3a5d);--d3:light-dark(#9bc4e8,#1e456e);--d4:light-dark(#82b3e0,#235080);--dr:light-dark(#8fbbe4,#20496f);--landedge:light-dark(#b9ad8a,#4a4636);--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#111,#e9ecf5);--mute:light-dark(#5c6270,#9aa1b2);--line:light-dark(#d9dde6,#262c3d);--zone:light-dark(#eef2ff,#121833);--cob:#1240e0;--bes:light-dark(#257de0,#338ced);--asi:light-dark(#f47230,#e76624);--str:light-dark(#00b894,#00a888);--trk:light-dark(#cfd3db,#3a4154)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;font-weight:600;margin:0;line-height:1.1}
+button{font:inherit;color:inherit;background:var(--zone);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cob);outline-offset:2px}
+button[aria-pressed=true]{background:var(--cob);color:#fff;border-color:var(--cob)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,12px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>.strip{background:var(--cob);color:#fff;padding:14px 0}.strip h1{font-size:clamp(22px,3.4vw,32px)}.strip p{margin:4px 0 0;opacity:.85;font-size:13px}</style>
+<header class="strip"><div class="wrap"><h1>Beset ships, direct assists and struggling ships</h1><p>Great Lakes icebreaking, Jan 1 – Apr 18, 2026 · public AIS · final rules (Dec 10): 68 confirmed direct assists, 66 confirmed beset ships</p></div></header>
+
+<style>.ctl select{font:inherit;color:inherit;background:var(--zone);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 10px;font-size:16px}.ctl{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;align-items:center}.ctl .sep{width:1px;height:28px;background:var(--line);margin:0 4px}
+.key{display:inline-flex;align-items:center;gap:6px}.sym{width:12px;height:12px;display:inline-block}
+.sym.b{background:var(--bes);border-radius:50%}.sym.a{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid var(--asi)}.sym.s{background:var(--str);transform:rotate(45deg) scale(.8)}</style>
+<div class="wrap">
+ <div class="ctl" id="areas" role="group" aria-label="Area"></div>
+ <div class="ctl" role="group" aria-label="Layers">
+  <button id="Lb" aria-pressed="true"><span class="key"><span class="sym b"></span>Beset <span id="nb"></span></span></button>
+  <button id="La" aria-pressed="true"><span class="key"><span class="sym a"></span>Direct assist <span id="na"></span></span></button>
+  <button id="Ls" aria-pressed="true"><span class="key"><span class="sym s"></span>Struggling <span id="ns"></span></span></button>
+  <span class="sep"></span><label for="cf" style="font-size:13px;color:var(--mute)">Icebreakers</label><select id="cf"></select>
+  <span class="sep"></span><button id="chart" aria-pressed="true" hidden>NOAA chart</button><button id="mud" hidden>South of Mud Lake Jct</button>
+  <button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zre">Reset view</button>
+ </div>
+</div>
+
+<style>.mapbox{position:relative;height:min(68vh,640px);min-height:340px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg);touch-action:none}
+.mapbox canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}.hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--mute);background:var(--bg);padding:2px 6px;border-radius:4px;pointer-events:none}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:2}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}</style>
+<div class="mapbox" id="mapbox"><canvas id="map"></canvas><div id="tip"></div><div class="hint">Drag to pan · pinch or scroll to zoom · tap a symbol for its detail</div><div id="load">Loading AIS data…</div></div>
+
+<style>.sheet{padding-top:20px;padding-bottom:40px}.sheet .empty{color:var(--mute);padding:24px;background:var(--zone);border-radius:10px}
+.hd{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}.hd h2{font-size:clamp(22px,3vw,30px)}.tag{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:14px 0}
+.facts div{background:var(--zone);border-radius:8px;padding:10px 12px}.facts b{display:block;font:600 18px 'Space Grotesk',Inter,sans-serif;font-variant-numeric:tabular-nums}.facts span{font-size:12px;color:var(--mute)}
+.replay{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}@media(max-width:800px){.replay{grid-template-columns:minmax(0,1fr)}}
+.rp{position:relative;height:380px;background:var(--zone);border-radius:10px;touch-action:none;overflow:hidden}.rp canvas{cursor:grab}.zb{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:1}.zb button{min-width:40px;min-height:36px;padding:0 8px;font-size:13px;background:var(--bg)}.zb button[aria-pressed=true]{background:var(--cob);color:#fff}.rp canvas{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;gap:10px;align-items:center;margin-top:8px}.bar input{flex:1;accent-color:var(--cob);height:40px}.bar output{font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap;min-width:7.5em;text-align:right}.bar select{height:40px;font-size:13px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);margin-top:6px}.leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{font-weight:600;color:var(--mute)}td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.act{cursor:pointer}tr.act:hover,tr.on{background:var(--zone)}.lst{max-height:430px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.note{font-size:12px;color:var(--mute);margin-top:10px}
+.rev{margin-top:18px;padding:16px;border:2px solid var(--cob);border-radius:12px}.rev h3{font-size:18px;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.rev textarea{width:100%;min-height:84px;font:16px/1.4 Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.rev .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}.save{background:var(--cob);color:#fff;border-color:var(--cob)}.st{font-size:13px;color:var(--mute)}
+.lab{font-size:13px;color:var(--mute);margin-top:6px}</style>
+<section class="wrap sheet" id="sheet"><div class="empty">Tap a symbol on the map to see what happened: the ship, the icebreakers, a replay of their AIS tracks and every turn-back and close overtake.</div></section>
+<footer class="wrap note" style="padding-bottom:28px">Source: NOAA/BOEM MarineCadastre AIS. Shows the 68 direct assists and 66 beset ships confirmed by event-by-event review. Actions leave out an icebreaker's turn back onto the ship's own course after helping. A pass is an icebreaker going by the ship within 0.5 nm. Beset = ship stopped in the track, an icebreaker reached it within 2 hours, and it moved again only after the icebreaker worked within 0.5 nm (Soo harbor excluded). Direct assist = an icebreaker turned back and came within 0.25 nm (about 1,500 ft) of a ship under 3 kn, or overtook a ship under 3 kn within 900 ft in the Neebish reach; ships waiting on purpose and the Soo harbor excluded; counted once per ship per day; symbol at the first action. Struggling = an action while the ship was still moving under 3 kn. Gray = laker traffic over 3 kn. Charts (St. Marys, Straits): NOAA ENC depth areas (St. Marys harbor scale; Straits general scale with harbor detail), shaded light to dark blue for 0–1.8, 1.8–3.6, 3.6–5.4, 5.4–9.1 and 9.1+ m; land is tan, dredged channels dashed. Zoom in for lateral buoys (red, green) and lights (yellow). Not for navigation. Times are local (Eastern). AIS antennas are not at the hull, so separations are approximate.</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
+const MUD=[46.18,-84.0933];
+const isCA=c=>/\(CA\)/.test(c);
+const isBay=c=>/ Bay$/.test(c);
+const passF=e=>cutF==='all'||(cutF==='us'?e.cutters.some(c=>!isCA(c)):cutF==='ca'?e.cutters.some(isCA):cutF==='bay'?e.cutters.some(isBay):e.cutters.includes(cutF));
+const fid=e=>e.id.replace(/[^A-Za-z0-9_-]/g,'_');
+const VER={correct:'Correct',wrong:'Wrong',unsure:'Unsure'};
+let ENCS={},ENCF={St_Marys:'enc_stmarys.json',Straits_of_Mackinac:'enc_straits.json'},chartOn=true,hideWrong=false,cutF='all',FB={},db=null,dbState='loading',hideRev=false,M=[],D=null,area='St_Marys',show={b:true,a:true,s:true},view=null,sel=null;
+const cv=$('#map'),cx=cv.getContext('2d'),box=$('#mapbox');
+const pal=()=>({b:css('--bes')||'#257de0',a:css('--asi')||'#f47230',s:css('--str')||'#00b894',t:css('--trk')||'#cfd3db',ink:css('--ink')||'#111',bg:css('--bg')||'#fff',mute:css('--mute')})
+
+function marks(){
+  const ev=D.events.filter(e=>e.area===area&&passF(e)&&true),m=[];
+  if(show.b)ev.filter(e=>e.type==='beset').forEach(e=>m.push({k:'b',lat:e.lat,lon:e.lon,e}));
+  if(show.s)ev.filter(e=>e.type==='assist').forEach(e=>e.acts.forEach((a,i)=>{if(a.moving)m.push({k:'s',lat:a.lat,lon:a.lon,e,ai:i})}));
+  if(show.a)ev.filter(e=>e.type==='assist').forEach(e=>m.push({k:'a',lat:e.lat,lon:e.lon,e}));
+  return m;
+}
+function fit(pts,W,H,pad){
+  let la0=1e9,la1=-1e9,lo0=1e9,lo1=-1e9;for(const[a,o]of pts){la0=Math.min(la0,a);la1=Math.max(la1,a);lo0=Math.min(lo0,o);lo1=Math.max(lo1,o)}
+  const k=Math.cos((la0+la1)/2*Math.PI/180),w=Math.max((lo1-lo0)*k,.004),h=Math.max(la1-la0,.004),s=Math.min((W-2*pad)/w,(H-2*pad)/h);
+  return{k,s,cx:(lo0+lo1)/2,cy:(la0+la1)/2};
+}
+const P=(v,W,H,lat,lon)=>[W/2+(lon-v.cx)*v.k*v.s,H/2-(lat-v.cy)*v.s];
+function resetView(){const W=box.clientWidth,H=box.clientHeight,ev=D.events.filter(e=>e.area===area);
+  const pts=ev.length?ev.map(e=>[e.lat,e.lon]):D.bg[area];view=fit(pts,W,H,40);draw()}
+function drawChart(g,v,W,H,a){
+  const ENC=ENCS[a];if(!ENC)return false;const c=['--d0','--d1','--d2','--d3','--d4'].map(css);
+  if(a==='St_Marys'){g.fillStyle=css('--land');g.fillRect(0,0,W,H)}
+  const polys=(list,fill,stroke,dash)=>{if(fill)g.fillStyle=fill;
+    for(const rings of list){g.beginPath();let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9;
+      for(const r0 of rings)for(const[x,y]of r0){if(x<mnx)mnx=x;if(x>mxx)mxx=x;if(y<mny)mny=y;if(y>mxy)mxy=y}
+      const[a1,b1]=P(v,W,H,mny,mnx),[a2,b2]=P(v,W,H,mxy,mxx);if(a2<0||a1>W||b1<0||b2>H)continue;
+      for(const ring of rings){ring.forEach(([x,y],i)=>{const[px,py]=P(v,W,H,y,x);i?g.lineTo(px,py):g.moveTo(px,py)});g.closePath()}
+      if(fill)g.fill('evenodd');
+      if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.setLineDash(dash||[]);g.stroke();g.setLineDash([])}}};
+  for(const L of ENC.parts||[ENC]){L.depare.forEach((list,k)=>polys(list,c[k]));
+  if(L.drgare)polys(L.drgare,css('--dr'),css('--mute'),[4,3]);
+  if(L.lndare)polys(L.lndare,css('--land'))}
+  if(v.s>4000){const rb=Math.min(5,Math.max(2.5,v.s/5000));
+    for(const[x,y]of ENC.lights||[]){const[px,py]=P(v,W,H,y,x);if(px<0||px>W||py<0||py>H)continue;g.fillStyle='#f2c200';g.beginPath();g.arc(px,py,rb+1.5,0,7);g.fill()}
+    for(const[x,y,col]of ENC.buoys||[]){const[px,py]=P(v,W,H,y,x);if(px<0||px>W||py<0||py>H)continue;
+      g.fillStyle=col==='r'?'#d62828':col==='g'?'#1f8a3c':'#666';g.strokeStyle='#fff';g.lineWidth=1;g.beginPath();g.arc(px,py,rb,0,7);g.fill();g.stroke()}}
+  return true;
+}
+function draw(){
+  if(!D)return;const W=box.clientWidth,H=box.clientHeight,r=devicePixelRatio||1;cv.width=W*r;cv.height=H*r;cx.setTransform(r,0,0,r,0,0);
+  const c=pal();const ch=chartOn&&drawChart(cx,view,W,H,area);cx.fillStyle=c.t;
+  if(!ch||area!=='St_Marys')for(const[a,o]of D.bg[area]){const[x,y]=P(view,W,H,a,o);if(x>-2&&x<W+2&&y>-2&&y<H+2)cx.fillRect(x-.8,y-.8,1.6,1.6)}
+  if(area==='St_Marys'){const[x,y]=P(view,W,H,...MUD);cx.strokeStyle=c.mute;cx.setLineDash([4,4]);cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle=c.ink;cx.font='12px Inter,sans-serif';cx.fillText('★ Mud Lake Jct',x+8,y-6)}
+  M=marks();for(const m of M){const[x,y]=P(view,W,H,m.lat,m.lon);m.x=x;m.y=y;sym(cx,m.k,x,y,c,m.e===sel?1.5:1,m.e.big);}
+}
+function sym(g,k,x,y,c,z,big){g.lineWidth=1.5;g.strokeStyle=c.bg;g.fillStyle=c[k];g.beginPath();
+  if(k==='b'){g.arc(x,y,6*z,0,7)}else if(k==='a'){const s=8*z;g.moveTo(x,y-s);g.lineTo(x+s,y+s*.75);g.lineTo(x-s,y+s*.75);g.closePath()}else{const s=5.5*z;g.moveTo(x,y-s);g.lineTo(x+s,y);g.lineTo(x,y+s);g.lineTo(x-s,y);g.closePath()}
+  g.fill();g.stroke();if(big&&k!=='s'){g.strokeStyle=c.ink;g.lineWidth=1;g.stroke()}}
+function hit(px,py){let best=null,bd=18*18;for(const m of M){if(m.x==null)continue;const d=(m.x-px)**2+(m.y-py)**2;if(d<bd){bd=d;best=m}}return best}
+
+/* pan / zoom */
+const ptr=new Map();let last=null,moved=0;
+function zoomAt(f,px,py){const W=box.clientWidth,H=box.clientHeight;const lon=view.cx+(px-W/2)/(view.k*view.s),lat=view.cy-(py-H/2)/view.s;view.s*=f;view.cx=lon-(px-W/2)/(view.k*view.s);view.cy=lat+(py-H/2)/view.s;draw()}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.offsetX,e.offsetY]);moved=0;last=null});
+cv.addEventListener('pointermove',e=>{
+  if(!ptr.size){const m=hit(e.offsetX,e.offsetY),t=$('#tip');if(m){t.style.display='block';t.style.left=(e.offsetX+12)+'px';t.style.top=(e.offsetY-28)+'px';t.textContent=`${m.e.name} · ${m.e.first} · ${{b:'Beset',a:'Direct assist',s:'Struggling'}[m.k]}`;cv.style.cursor='pointer'}else{t.style.display='none';cv.style.cursor='grab'}return}
+  const p=ptr.get(e.pointerId);if(!p)return;const nx=e.offsetX,ny=e.offsetY;
+  if(ptr.size===1){view.cx-=(nx-p[0])/(view.k*view.s);view.cy+=(ny-p[1])/view.s;moved+=Math.abs(nx-p[0])+Math.abs(ny-p[1]);ptr.set(e.pointerId,[nx,ny]);draw()}
+  else{ptr.set(e.pointerId,[nx,ny]);const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(last)zoomAt(d/last,(a[0]+b[0])/2,(a[1]+b[1])/2);last=d;moved+=10}});
+const up=e=>{const was=ptr.size===1&&moved<6;ptr.delete(e.pointerId);last=null;if(was&&e.type==='pointerup'){const m=hit(e.offsetX,e.offsetY);if(m)open(m.e,m.ai)}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY<0?1.25:0.8,e.offsetX,e.offsetY)},{passive:false});
+$('#zin').onclick=()=>zoomAt(1.5,box.clientWidth/2,box.clientHeight/2);$('#zout').onclick=()=>zoomAt(1/1.5,box.clientWidth/2,box.clientHeight/2);$('#zre').onclick=resetView;
+$('#mud').onclick=()=>{const W=box.clientWidth,H=box.clientHeight;view=fit([[45.98,-84.13],[46.2,-83.86]],W,H,30);draw()};
+for(const k of'bas'){const b=$('#L'+k);b.onclick=()=>{show[k]=!show[k];b.setAttribute('aria-pressed',show[k]);draw()}}
+new ResizeObserver(()=>{if(view)draw()}).observe(box);
+
+function setArea(a){area=a;document.querySelectorAll('#areas button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===a));$('#mud').hidden=a!=='St_Marys';$('#chart').hidden=!ENCF[a];counts();resetView()}
+function counts(){const ev=D.events.filter(e=>e.area===area&&passF(e));$('#nb').textContent=`(${ev.filter(e=>e.type==='beset').length})`;
+  const A=ev.filter(e=>e.type==='assist');$('#na').textContent=`(${A.length})`;$('#ns').textContent=`(${A.reduce((n,e)=>n+e.acts.filter(a=>a.moving).length,0)})`}
+
+/* detail sheet */
+let R=null,timer=null,SPD=1;
+function hm(t0,m){const d=new Date(t0+':00');d.setMinutes(d.getMinutes()+m);return d.toLocaleString('en-US',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
+function open(e,ai){
+  sel=e;draw();clearInterval(timer);timer=null;
+  const isA=e.type==='assist',c=pal();
+  const tag=(isA?`<span class="tag" style="background:${c.a}">Direct assist</span>`:`<span class="tag" style="background:${c.b}">Beset</span>`);
+  const f=isA?[[e.acts.length,'actions'],[e.acts.filter(a=>a.kind==='Turn-back').length,'turn-backs'],[e.acts.filter(a=>a.kind!=='Turn-back').length,'close overtakes'],[e.passes,'icebreaker passes'],[e.cutters.length,'icebreakers'],[e.acts.filter(a=>a.moving).length,'while still moving']]
+             :[[fmtMin(e.stop_min),'stopped'],[e.passes,'icebreaker passes'],[e.close_min+' min','icebreaker within 0.5 nm'],[e.cutters.length||'–','icebreakers']];
+  const rows=isA?e.acts.map((a,i)=>`<tr class="act" data-i="${i}"><td>${esc(hm(e.t0,a.t).split(', ')[1]||hm(e.t0,a.t))}</td><td>${esc(a.cut)}</td><td>${esc(a.kind)}</td><td class="n">${a.sog.toFixed(1)}</td><td>${a.moving?'Moving':'Stopped'}</td></tr>`).join(''):'';
+  $('#sheet').innerHTML=`<div class="hd">${tag}<h2>${esc(e.name)}</h2><span>${esc(e.first)}${e.last!==e.first?' – '+esc(e.last):''}</span><span style="color:var(--mute)">${esc(D.areas[e.area])}${e.zone.startsWith('St. Marys:')?' · '+esc(e.zone.slice(11)):''} · ${e.L} m${e.big?' (1,000-footer)':''}</span></div>
+  <div class="facts">${f.map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
+  <div class="replay"><div><div class="rp"><canvas id="rc"></canvas><div class="zb"><button id="rzi" aria-label="Zoom in">+</button><button id="rzo" aria-label="Zoom out">−</button><button id="rzf" aria-label="Fit all tracks">Fit</button><button id="rfo" aria-pressed="false" aria-label="Follow the ship">Follow</button></div></div>
+   <div class="bar"><button id="play" aria-label="Play replay">▶</button><input type="range" id="sl" min="0" value="0" aria-label="Replay time"><output id="tt"></output><select id="spd" aria-label="Playback speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div>
+   <div class="leg" id="leg"></div></div>
+   <div>${isA?`<div class="lst"><table><thead><tr><th>Time</th><th>Icebreaker</th><th>Action</th><th class="n">Ship kn</th><th>Ship</th></tr></thead><tbody>${rows}</tbody></table></div>
+     <p class="note">${e.passBy&&Object.keys(e.passBy).length?'Passes: '+Object.entries(e.passBy).map(([k,v])=>esc(k)+' '+v).join(', ')+'. ':''}${esc(e.timing)}. Tap a row to jump the replay to that action. Pinch or scroll the replay to zoom; Follow keeps the ship centred.</p>`
+    :`<table><tbody><tr><td>Classification</td><td>${esc(e.cls)}</td></tr><tr><td>Stopped</td><td>${esc(e.first)} – ${esc(e.last)}</td></tr><tr><td>First icebreaker within 0.5 nm</td><td>${esc(e.fc||'–')}</td></tr><tr><td>Icebreakers</td><td>${esc(e.cutters.join(', ')||'–')}</td></tr></tbody></table>
+     <p class="note">The shaded part of the time bar is the stop. Replay starts 45 min before.</p>`}</div></div>`;
+  const tmax=Math.max(...e.tracks.flatMap(t=>t.pts.map(p=>p[0])),1);
+  R={e,tmax,t:isA&&ai!=null?e.acts[ai].t:(isA?e.acts[0].t:e.stopStart),hl:ai};
+  const sl=$('#sl');sl.max=tmax;sl.value=R.t;sl.oninput=()=>{R.t=+sl.value;rdraw()};
+  if(!isA){const a=e.stopStart/tmax*100,b=e.stopEnd/tmax*100;sl.style.background=`linear-gradient(90deg,transparent ${a}%,color-mix(in srgb,${c.b} 25%,transparent) ${a}% ${b}%,transparent ${b}%)`}
+  $('#spd').value=String(SPD);$('#spd').onchange=()=>{SPD=+$('#spd').value};
+  $('#play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('#play').textContent='▶';return}if(R.t>=R.tmax)R.t=0;$('#play').textContent='❚❚';
+    timer=setInterval(()=>{R.t=Math.min(R.tmax,R.t+Math.max(2,R.tmax/240)*SPD);sl.value=R.t;rdraw();if(R.t>=R.tmax){clearInterval(timer);timer=null;$('#play').textContent='▶'}},60)};
+  document.querySelectorAll('tr.act').forEach(tr=>tr.onclick=()=>{R.hl=+tr.dataset.i;R.t=e.acts[R.hl].t;sl.value=R.t;rdraw()});
+  const cols=trackCols();$('#leg').innerHTML=e.tracks.map((t,i)=>`<span><i style="background:${cols[i]}"></i>${esc(t.who)}${t.pts.length?'':' (no AIS)'}</span>`).join('')+(isA?`<span><i style="background:${c.a};height:8px;width:8px"></i>action</span>`:'');
+  const pts=e.tracks.flatMap(t=>t.pts.map(p=>[p[1],p[2]]));const el=$('#rc');R.v=null;
+  R.follow=false;
+  const rz=(f,px,py)=>{const W=el.clientWidth,H=el.clientHeight,v=R.v;if(!v)return;const lon=v.cx+(px-W/2)/(v.k*v.s),lat=v.cy-(py-H/2)/v.s;v.s*=f;if(!R.follow){v.cx=lon-(px-W/2)/(v.k*v.s);v.cy=lat+(py-H/2)/v.s}rdraw()};
+  const rp=new Map();let rl=null;
+  el.addEventListener('pointerdown',ev=>{el.setPointerCapture(ev.pointerId);rp.set(ev.pointerId,[ev.offsetX,ev.offsetY]);rl=null});
+  el.addEventListener('pointermove',ev=>{const p=rp.get(ev.pointerId);if(!p||!R.v)return;const nx=ev.offsetX,ny=ev.offsetY;
+    if(rp.size===1){if(!R.follow){R.v.cx-=(nx-p[0])/(R.v.k*R.v.s);R.v.cy+=(ny-p[1])/R.v.s}rp.set(ev.pointerId,[nx,ny]);rdraw()}
+    else{rp.set(ev.pointerId,[nx,ny]);const[a,b]=[...rp.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(rl)rz(d/rl,(a[0]+b[0])/2,(a[1]+b[1])/2);rl=d}});
+  const rup=ev=>{rp.delete(ev.pointerId);rl=null};el.addEventListener('pointerup',rup);el.addEventListener('pointercancel',rup);
+  el.addEventListener('wheel',ev=>{ev.preventDefault();rz(ev.deltaY<0?1.25:0.8,ev.offsetX,ev.offsetY)},{passive:false});
+  $('#rzi').onclick=()=>rz(1.6,el.clientWidth/2,el.clientHeight/2);$('#rzo').onclick=()=>rz(1/1.6,el.clientWidth/2,el.clientHeight/2);
+  $('#rzf').onclick=()=>{R.v=null;R.follow=false;$('#rfo').setAttribute('aria-pressed','false');rdraw()};
+  $('#rfo').onclick=()=>{R.follow=!R.follow;$('#rfo').setAttribute('aria-pressed',R.follow);if(R.follow&&R.v&&R.v.s<R.fitS*4)R.v.s=R.fitS*4;rdraw()};
+  let rw=0;new ResizeObserver(()=>{const w=el.clientWidth;if(w!==rw){rw=w;R.v=null;rdraw()}}).observe(el.parentElement);
+  $('#sheet').scrollIntoView({behavior:'smooth',block:'start'});rdraw();
+}
+function fmtMin(m){return m>=120?(m/60).toFixed(1)+' h':m+' min'}
+function trackCols(){const c=pal();return[c.ink,'#7c3aed','#0e9f6e','#d97706','#db2777','#0284c7']}
+function at(pts,t){let p=null;for(const q of pts){if(q[0]<=t)p=q;else break}return p}
+function rdraw(){
+  if(!R)return;const el=$('#rc');if(!el)return;const W=el.clientWidth,H=el.clientHeight,r=devicePixelRatio||1;el.width=W*r;el.height=H*r;const g=el.getContext('2d');g.setTransform(r,0,0,r,0,0);
+  const e=R.e,c=pal(),cols=trackCols();
+  if(!R.v){const pts=e.tracks.flatMap(t=>t.pts.map(p=>[p[1],p[2]]));R.v=fit(pts.length?pts:[[e.lat,e.lon]],W,H,28);R.fitS=R.v.s}
+  if(R.follow){const p=at(e.tracks[0].pts,R.t)||e.tracks[0].pts[0];if(p){R.v.cy=p[1];R.v.cx=p[2]}}
+  const v=R.v;const zs=1;const ch=chartOn&&drawChart(g,v,W,H,e.area);g.fillStyle=c.t;
+  if(!ch||e.area!=='St_Marys')for(const[a,o]of D.bg[e.area]){const[x,y]=P(v,W,H,a,o);if(x>0&&x<W&&y>0&&y<H)g.fillRect(x-zs,y-zs,2*zs,2*zs)}
+  e.tracks.forEach((t,i)=>{if(!t.pts.length)return;g.strokeStyle=cols[i];g.globalAlpha=.25;g.lineWidth=t.laker?3:1.5;g.beginPath();t.pts.forEach((p,j)=>{const[x,y]=P(v,W,H,p[1],p[2]);j?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+    g.globalAlpha=1;g.beginPath();let n=0;for(const p of t.pts){if(p[0]>R.t)break;const[x,y]=P(v,W,H,p[1],p[2]);n++?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()});
+  if(e.type==='assist')e.acts.forEach((a,i)=>{if(a.t>R.t)return;const[x,y]=P(v,W,H,a.lat,a.lon);sym(g,a.moving?'s':'a',x,y,c,i===R.hl?1.3:.8,false)});
+  else{const[x,y]=P(v,W,H,e.lat,e.lon);sym(g,'b',x,y,c,1,false)}
+  g.font='600 12px Inter,sans-serif';
+  const placed=[];
+  e.tracks.forEach((t,i)=>{const p=at(t.pts,R.t);if(!p)return;const[x,y]=P(v,W,H,p[1],p[2]);g.fillStyle=cols[i];g.strokeStyle=c.bg;g.lineWidth=2;g.beginPath();g.arc(x,y,t.laker?6:5,0,7);g.fill();g.stroke();
+    const lab=`${t.who} ${p[3].toFixed(1)} kn`,w=g.measureText(lab).width;let lx=x+9,ly=y-8;if(lx+w>W-4)lx=x-9-w;
+    while(placed.some(q=>Math.abs(q[1]-ly)<14&&lx<q[0]+q[2]&&lx+w>q[0]))ly+=15;placed.push([lx,ly,w]);
+    g.lineWidth=3;g.strokeText(lab,lx,ly);g.fillText(lab,lx,ly)});
+  $('#tt').textContent=hm(e.t0,R.t);
+  document.querySelectorAll('tr.act').forEach(tr=>tr.classList.toggle('on',+tr.dataset.i===R.hl));
+}
+new MutationObserver(()=>{draw();rdraw()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;$('#load').remove();
+  const order=['St_Marys','Straits_of_Mackinac','StClair_Detroit','Lake_Erie','Green_Bay'];
+  $('#areas').innerHTML=order.map(a=>`<button data-a="${a}">${esc(d.areas[a])}</button>`).join('');
+  document.querySelectorAll('#areas button').forEach(b=>b.onclick=()=>setArea(b.dataset.a));
+  setArea('St_Marys');
+  const cuts=[...new Set(D.events.flatMap(e=>e.cutters))].sort((a,b)=>isCA(a)-isCA(b)||a.localeCompare(b));
+  $('#cf').innerHTML=`<option value="all">All</option><option value="us">Any U.S. icebreaker</option><option value="ca">Any Canadian icebreaker</option><option value="bay">Any Bay-class cutter</option>`+cuts.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('#cf').onchange=()=>{cutF=$('#cf').value;counts();draw()};
+  $('#chart').onclick=()=>{chartOn=!chartOn;$('#chart').setAttribute('aria-pressed',chartOn);draw();rdraw()};
+  for(const[k,f]of Object.entries(ENCF))fetch(f).then(r=>r.json()).then(j=>{ENCS[k]=j;draw();rdraw()}).catch(()=>{});
+}).catch(err=>{console.error(err);const l=$('#load');if(l)l.textContent='Could not load the data.'});
+}
+</script>
+</body></html>
