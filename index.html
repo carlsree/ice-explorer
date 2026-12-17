@@ -180,7 +180,7 @@ function open(e,ai){
   const rp=new Map();let rl=null;
   el.addEventListener('pointerdown',ev=>{el.setPointerCapture(ev.pointerId);rp.set(ev.pointerId,[ev.offsetX,ev.offsetY]);rl=null});
   el.addEventListener('pointermove',ev=>{const p=rp.get(ev.pointerId);if(!p||!R.v)return;const nx=ev.offsetX,ny=ev.offsetY;
-    if(rp.size===1){if(!R.follow){R.v.cx-=(nx-p[0])/(R.v.k*R.v.s);R.v.cy+=(ny-p[1])/R.v.s}rp.set(ev.pointerId,[nx,ny]);rdraw()}
+        if(rp.size===1){if(R.follow&&Math.hypot(nx-p[0],ny-p[1])>2){R.follow=false;$('#rfo').setAttribute('aria-pressed','false')}if(!R.follow){R.v.cx-=(nx-p[0])/(R.v.k*R.v.s);R.v.cy+=(ny-p[1])/R.v.s}rp.set(ev.pointerId,[nx,ny]);rdraw()}
     else{rp.set(ev.pointerId,[nx,ny]);const[a,b]=[...rp.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(rl)rz(d/rl,(a[0]+b[0])/2,(a[1]+b[1])/2);rl=d}});
   const rup=ev=>{rp.delete(ev.pointerId);rl=null};el.addEventListener('pointerup',rup);el.addEventListener('pointercancel',rup);
   el.addEventListener('wheel',ev=>{ev.preventDefault();rz(ev.deltaY<0?1.25:0.8,ev.offsetX,ev.offsetY)},{passive:false});
