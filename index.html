@@ -45,7 +45,7 @@ button[aria-pressed=true]{background:var(--cob);color:#fff;border-color:var(--co
 <div class="mapbox" id="mapbox"><canvas id="map"></canvas><div id="tip"></div><div class="hint">Drag to pan · pinch or scroll to zoom · tap a symbol for its detail</div><div id="load">Loading AIS data…</div></div>
 
 <style>.sheet{padding-top:20px;padding-bottom:40px}.sheet .empty{color:var(--mute);padding:24px;background:var(--zone);border-radius:10px}
-.hd{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}.hd h2{font-size:clamp(22px,3vw,30px)}.tag{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff}
+.xbtn{margin-left:auto;align-self:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--zone);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}.xbtn:hover{border-color:var(--cob)}.backtop{display:block;margin:20px auto 0}.hd h2{font-size:clamp(22px,3vw,30px)}.tag{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:14px 0}
 .facts div{background:var(--zone);border-radius:8px;padding:10px 12px}.facts b{display:block;font:600 18px 'Space Grotesk',Inter,sans-serif;font-variant-numeric:tabular-nums}.facts span{font-size:12px;color:var(--mute)}
 .replay{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}@media(max-width:800px){.replay{grid-template-columns:minmax(0,1fr)}}
@@ -149,14 +149,14 @@ function counts(){const ev=D.events.filter(e=>e.area===area&&passF(e));$('#nb').
 /* detail sheet */
 let R=null,timer=null,SPD=1;
 function hm(t0,m){const d=new Date(t0+':00');d.setMinutes(d.getMinutes()+m);return d.toLocaleString('en-US',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
-function open(e,ai){
+const EMPTY=document.getElementById('sheet').innerHTML; function closeSheet(){clearInterval(timer);timer=null;R=null;sel=null;$('#sheet').innerHTML=EMPTY;draw();$('#mapbox').scrollIntoView({behavior:'smooth',block:'center'})}
   sel=e;draw();clearInterval(timer);timer=null;
   const isA=e.type==='assist',c=pal();
   const tag=(isA?`<span class="tag" style="background:${c.a}">Direct assist</span>`:`<span class="tag" style="background:${c.b}">Beset</span>`);
   const f=isA?[[e.acts.length,'actions'],[e.acts.filter(a=>a.kind==='Turn-back').length,'turn-backs'],[e.acts.filter(a=>a.kind!=='Turn-back').length,'close overtakes'],[e.passes,'icebreaker passes'],[e.cutters.length,'icebreakers'],[e.acts.filter(a=>a.moving).length,'while still moving']]
              :[[fmtMin(e.stop_min),'stopped'],[e.passes,'icebreaker passes'],[e.close_min+' min','icebreaker within 0.5 nm'],[e.cutters.length||'–','icebreakers']];
   const rows=isA?e.acts.map((a,i)=>`<tr class="act" data-i="${i}"><td>${esc(hm(e.t0,a.t).split(', ')[1]||hm(e.t0,a.t))}</td><td>${esc(a.cut)}</td><td>${esc(a.kind)}</td><td class="n">${a.sog.toFixed(1)}</td><td>${a.moving?'Moving':'Stopped'}</td></tr>`).join(''):'';
-  $('#sheet').innerHTML=`<div class="hd">${tag}<h2>${esc(e.name)}</h2><span>${esc(e.first)}${e.last!==e.first?' – '+esc(e.last):''}</span><span style="color:var(--mute)">${esc(D.areas[e.area])}${e.zone.startsWith('St. Marys:')?' · '+esc(e.zone.slice(11)):''} · ${e.L} m${e.big?' (1,000-footer)':''}</span></div>
+  $('#sheet').innerHTML=`<div class="hd">${tag}<h2>${esc(e.name)}</h2><span>${esc(e.first)}${e.last!==e.first?' – '+esc(e.last):''}</span><span style="color:var(--mute)">${esc(D.areas[e.area])}${e.zone.startsWith('St. Marys:')?' · '+esc(e.zone.slice(11)):''} · ${e.L} m${e.big?' (1,000-footer)':''}</span><button class="xbtn" id="xtop" aria-label="Close replay and return to the map">✕ Close</button></div>
   <div class="facts">${f.map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
   <div class="replay"><div><div class="rp"><canvas id="rc"></canvas><div class="zb"><button id="rzi" aria-label="Zoom in">+</button><button id="rzo" aria-label="Zoom out">−</button><button id="rzf" aria-label="Fit all tracks">Fit</button><button id="rfo" aria-pressed="false" aria-label="Follow the ship">Follow</button></div></div>
    <div class="bar"><button id="play" aria-label="Play replay">▶</button><input type="range" id="sl" min="0" value="0" aria-label="Replay time"><output id="tt"></output><select id="spd" aria-label="Playback speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div>
@@ -165,7 +165,7 @@ function open(e,ai){
      <p class="note">${e.passBy&&Object.keys(e.passBy).length?'Passes: '+Object.entries(e.passBy).map(([k,v])=>esc(k)+' '+v).join(', ')+'. ':''}${esc(e.timing)}. Tap a row to jump the replay to that action. Pinch or scroll the replay to zoom; Follow keeps the ship centred.</p>`
     :`<table><tbody><tr><td>Classification</td><td>${esc(e.cls)}</td></tr><tr><td>Stopped</td><td>${esc(e.first)} – ${esc(e.last)}</td></tr><tr><td>First icebreaker within 0.5 nm</td><td>${esc(e.fc||'–')}</td></tr><tr><td>Icebreakers</td><td>${esc(e.cutters.join(', ')||'–')}</td></tr></tbody></table>
      <p class="note">The shaded part of the time bar is the stop. Replay starts 45 min before.</p>`}</div></div>`;
-  const tmax=Math.max(...e.tracks.flatMap(t=>t.pts.map(p=>p[0])),1);
+  $('#sheet').insertAdjacentHTML('beforeend','<button class="xbtn backtop" id="xbot">↑ Close replay and back to map</button>');   $('#xtop').onclick=closeSheet;$('#xbot').onclick=closeSheet;
   R={e,tmax,t:isA&&ai!=null?e.acts[ai].t:(isA?e.acts[0].t:e.stopStart),hl:ai};
   const sl=$('#sl');sl.max=tmax;sl.value=R.t;sl.oninput=()=>{R.t=+sl.value;rdraw()};
   if(!isA){const a=e.stopStart/tmax*100,b=e.stopEnd/tmax*100;sl.style.background=`linear-gradient(90deg,transparent ${a}%,color-mix(in srgb,${c.b} 25%,transparent) ${a}% ${b}%,transparent ${b}%)`}
@@ -187,7 +187,7 @@ function open(e,ai){
   $('#rzi').onclick=()=>rz(1.6,el.clientWidth/2,el.clientHeight/2);$('#rzo').onclick=()=>rz(1/1.6,el.clientWidth/2,el.clientHeight/2);
   $('#rzf').onclick=()=>{R.v=null;R.follow=false;$('#rfo').setAttribute('aria-pressed','false');rdraw()};
   $('#rfo').onclick=()=>{R.follow=!R.follow;$('#rfo').setAttribute('aria-pressed',R.follow);if(R.follow&&R.v&&R.v.s<R.fitS*4)R.v.s=R.fitS*4;rdraw()};
-  let rw=0;new ResizeObserver(()=>{const w=el.clientWidth;if(w!==rw){rw=w;R.v=null;rdraw()}}).observe(el.parentElement);
+  let rw=0;const ro=new ResizeObserver(()=>{if(!R||!el.isConnected){ro.disconnect();return}const w=el.clientWidth;if(w!==rw){rw=w;R.v=null;rdraw()}});ro.observe(el.parentElement);
   $('#sheet').scrollIntoView({behavior:'smooth',block:'start'});rdraw();
 }
 function fmtMin(m){return m>=120?(m/60).toFixed(1)+' h':m+' min'}
