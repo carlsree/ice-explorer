@@ -45,7 +45,7 @@ button[aria-pressed=true]{background:var(--cob);color:#fff;border-color:var(--co
 <div class="mapbox" id="mapbox"><canvas id="map"></canvas><div id="tip"></div><div class="hint">Drag to pan · pinch or scroll to zoom · tap a symbol for its detail</div><div id="load">Loading AIS data…</div></div>
 
 <style>.sheet{padding-top:20px;padding-bottom:40px}.sheet .empty{color:var(--mute);padding:24px;background:var(--zone);border-radius:10px}
-.xbtn{margin-left:auto;align-self:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--zone);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}.xbtn:hover{border-color:var(--cob)}.backtop{display:block;margin:20px auto 0}.hd h2{font-size:clamp(22px,3vw,30px)}.tag{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff}
+.hd{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}.xbtn{margin-left:auto;align-self:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--zone);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}.xbtn:hover{border-color:var(--cob)}.backtop{display:block;margin:20px auto 0}.hd h2{font-size:clamp(22px,3vw,30px)}.tag{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:14px 0}
 .facts div{background:var(--zone);border-radius:8px;padding:10px 12px}.facts b{display:block;font:600 18px 'Space Grotesk',Inter,sans-serif;font-variant-numeric:tabular-nums}.facts span{font-size:12px;color:var(--mute)}
 .replay{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}@media(max-width:800px){.replay{grid-template-columns:minmax(0,1fr)}}
@@ -149,7 +149,9 @@ function counts(){const ev=D.events.filter(e=>e.area===area&&passF(e));$('#nb').
 /* detail sheet */
 let R=null,timer=null,SPD=1;
 function hm(t0,m){const d=new Date(t0+':00');d.setMinutes(d.getMinutes()+m);return d.toLocaleString('en-US',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
-const EMPTY=document.getElementById('sheet').innerHTML; function closeSheet(){clearInterval(timer);timer=null;R=null;sel=null;$('#sheet').innerHTML=EMPTY;draw();$('#mapbox').scrollIntoView({behavior:'smooth',block:'center'})}
+const EMPTY=document.getElementById('sheet').innerHTML;
+function closeSheet(){clearInterval(timer);timer=null;R=null;sel=null;$('#sheet').innerHTML=EMPTY;draw();$('#mapbox').scrollIntoView({behavior:'smooth',block:'center'})}
+function open(e,ai){
   sel=e;draw();clearInterval(timer);timer=null;
   const isA=e.type==='assist',c=pal();
   const tag=(isA?`<span class="tag" style="background:${c.a}">Direct assist</span>`:`<span class="tag" style="background:${c.b}">Beset</span>`);
@@ -165,7 +167,9 @@ const EMPTY=document.getElementById('sheet').innerHTML; function closeSheet(){cl
      <p class="note">${e.passBy&&Object.keys(e.passBy).length?'Passes: '+Object.entries(e.passBy).map(([k,v])=>esc(k)+' '+v).join(', ')+'. ':''}${esc(e.timing)}. Tap a row to jump the replay to that action. Pinch or scroll the replay to zoom; Follow keeps the ship centred.</p>`
     :`<table><tbody><tr><td>Classification</td><td>${esc(e.cls)}</td></tr><tr><td>Stopped</td><td>${esc(e.first)} – ${esc(e.last)}</td></tr><tr><td>First icebreaker within 0.5 nm</td><td>${esc(e.fc||'–')}</td></tr><tr><td>Icebreakers</td><td>${esc(e.cutters.join(', ')||'–')}</td></tr></tbody></table>
      <p class="note">The shaded part of the time bar is the stop. Replay starts 45 min before.</p>`}</div></div>`;
-  $('#sheet').insertAdjacentHTML('beforeend','<button class="xbtn backtop" id="xbot">↑ Close replay and back to map</button>');   $('#xtop').onclick=closeSheet;$('#xbot').onclick=closeSheet;
+  $('#sheet').insertAdjacentHTML('beforeend','<button class="xbtn backtop" id="xbot">↑ Close replay and back to map</button>');
+  $('#xtop').onclick=closeSheet;$('#xbot').onclick=closeSheet;
+  const tmax=Math.max(...e.tracks.flatMap(t=>t.pts.map(p=>p[0])),1);
   R={e,tmax,t:isA&&ai!=null?e.acts[ai].t:(isA?e.acts[0].t:e.stopStart),hl:ai};
   const sl=$('#sl');sl.max=tmax;sl.value=R.t;sl.oninput=()=>{R.t=+sl.value;rdraw()};
   if(!isA){const a=e.stopStart/tmax*100,b=e.stopEnd/tmax*100;sl.style.background=`linear-gradient(90deg,transparent ${a}%,color-mix(in srgb,${c.b} 25%,transparent) ${a}% ${b}%,transparent ${b}%)`}
@@ -180,7 +184,7 @@ const EMPTY=document.getElementById('sheet').innerHTML; function closeSheet(){cl
   const rp=new Map();let rl=null;
   el.addEventListener('pointerdown',ev=>{el.setPointerCapture(ev.pointerId);rp.set(ev.pointerId,[ev.offsetX,ev.offsetY]);rl=null});
   el.addEventListener('pointermove',ev=>{const p=rp.get(ev.pointerId);if(!p||!R.v)return;const nx=ev.offsetX,ny=ev.offsetY;
-        if(rp.size===1){if(R.follow&&Math.hypot(nx-p[0],ny-p[1])>2){R.follow=false;$('#rfo').setAttribute('aria-pressed','false')}if(!R.follow){R.v.cx-=(nx-p[0])/(R.v.k*R.v.s);R.v.cy+=(ny-p[1])/R.v.s}rp.set(ev.pointerId,[nx,ny]);rdraw()}
+    if(rp.size===1){if(R.follow&&Math.hypot(nx-p[0],ny-p[1])>2){R.follow=false;$('#rfo').setAttribute('aria-pressed','false')}if(!R.follow){R.v.cx-=(nx-p[0])/(R.v.k*R.v.s);R.v.cy+=(ny-p[1])/R.v.s}rp.set(ev.pointerId,[nx,ny]);rdraw()}
     else{rp.set(ev.pointerId,[nx,ny]);const[a,b]=[...rp.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(rl)rz(d/rl,(a[0]+b[0])/2,(a[1]+b[1])/2);rl=d}});
   const rup=ev=>{rp.delete(ev.pointerId);rl=null};el.addEventListener('pointerup',rup);el.addEventListener('pointercancel',rup);
   el.addEventListener('wheel',ev=>{ev.preventDefault();rz(ev.deltaY<0?1.25:0.8,ev.offsetX,ev.offsetY)},{passive:false});
